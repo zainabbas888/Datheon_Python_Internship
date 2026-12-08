@@ -1,0 +1,23 @@
+-- Create each item below with Modeling > New table.
+
+-- 1) A home table for all measures.
+-- Measure names such as [COGS] and [Gross Sales] would clash with columns of the same
+-- name if created inside Financials, so keep every measure in this separate table.
+_Measures = DATATABLE("Dummy", INTEGER, {{1}})
+
+-- 2) Date table
+Date =
+ADDCOLUMNS(
+    CALENDAR(DATE(2013, 1, 1), DATE(2014, 12, 31)),
+    "Year", YEAR([Date]),
+    "Quarter", "Q" & QUARTER([Date]),
+    "Year-Quarter", YEAR([Date]) & "-Q" & QUARTER([Date]),
+    "Month Number", MONTH([Date]),
+    "Month", FORMAT([Date], "MMM")
+)
+
+-- After creating it:
+--  * Table tools > Mark as date table > choose Date[Date]
+--  * Model view: relate Financials[Date] (many) to Date[Date] (one)
+--  * Sort Date[Month] by Date[Month Number]
+--  * Hide the Dummy column in _Measures

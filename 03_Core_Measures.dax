@@ -1,0 +1,20 @@
+-- Create these as measures inside the _Measures table (Modeling > New measure).
+
+Gross Sales  = SUM(Financials[Gross Sales])
+Discounts    = SUM(Financials[Discounts])
+Net Sales    = [Gross Sales] - [Discounts]
+COGS         = SUM(Financials[COGS])
+Gross Profit = [Net Sales] - [COGS]
+Units Sold   = SUM(Financials[Units Sold])
+
+Gross Profit % = DIVIDE([Gross Profit], [Net Sales])
+COGS Ratio     = DIVIDE([COGS], [Net Sales])
+Discount %     = DIVIDE([Discounts], [Gross Sales])
+COGS per Unit  = DIVIDE([COGS], [Units Sold])
+
+-- Margin of the whole segment, ignoring filters from other fields on the page
+Segment Margin =
+CALCULATE([Gross Profit %], ALLEXCEPT(Financials, Financials[Segment]))
+
+Profit Contribution % =
+DIVIDE([Gross Profit], CALCULATE([Gross Profit], ALL(Financials)))

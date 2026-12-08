@@ -1,0 +1,36 @@
+-- Create four tables with Modeling > New table (each one becomes a slider after you
+-- add its Value column to a Slicer visual):
+Volume Change   = GENERATESERIES(-0.20, 0.20, 0.01)
+Discount Change = GENERATESERIES(-0.50, 0.50, 0.05)
+COGS Change     = GENERATESERIES(-0.20, 0.20, 0.01)
+Opex Assumption = GENERATESERIES(0, 0.30, 0.01)
+
+-- Measures (in _Measures):
+Volume Change Value   = SELECTEDVALUE('Volume Change'[Value], 0)
+Discount Change Value = SELECTEDVALUE('Discount Change'[Value], 0)
+COGS Change Value     = SELECTEDVALUE('COGS Change'[Value], 0)
+Opex Assumption Value = SELECTEDVALUE('Opex Assumption'[Value], 0.15)
+
+Scenario Gross Sales = [Gross Sales] * (1 + [Volume Change Value])
+
+Scenario Discounts =
+[Discounts] * (1 + [Volume Change Value]) * (1 + [Discount Change Value])
+
+Scenario Net Sales = [Scenario Gross Sales] - [Scenario Discounts]
+
+Scenario COGS =
+[COGS] * (1 + [Volume Change Value]) * (1 + [COGS Change Value])
+
+Scenario Gross Profit = [Scenario Net Sales] - [Scenario COGS]
+
+Scenario Gross Profit % = DIVIDE([Scenario Gross Profit], [Scenario Net Sales])
+
+-- The dataset has no operating expenses, so opex is an assumed % of net sales
+Scenario Operating Margin =
+DIVIDE(
+    [Scenario Gross Profit] - [Scenario Net Sales] * [Opex Assumption Value],
+    [Scenario Net Sales]
+)
+
+Profit Impact      = [Scenario Gross Profit] - [Gross Profit]
+Margin Impact (pts) = [Scenario Gross Profit %] - [Gross Profit %]

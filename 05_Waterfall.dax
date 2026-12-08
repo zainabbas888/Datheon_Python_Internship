@@ -1,0 +1,24 @@
+-- Modeling > New table:
+Income Statement Lines =
+DATATABLE(
+    "Line", STRING, "Order", INTEGER,
+    {
+        {"Gross Sales", 1},
+        {"Discounts", 2},
+        {"COGS", 3}
+    }
+)
+
+-- Measure (in _Measures):
+Waterfall Value =
+SWITCH(
+    SELECTEDVALUE('Income Statement Lines'[Line]),
+    "Gross Sales", [Gross Sales],
+    "Discounts", -[Discounts],
+    "COGS", -[COGS]
+)
+
+-- Visual: Waterfall chart
+--   Category = Income Statement Lines[Line]  (Column tools > Sort by column > Order)
+--   Y axis   = Waterfall Value
+-- The total bar at the end equals Gross Profit.

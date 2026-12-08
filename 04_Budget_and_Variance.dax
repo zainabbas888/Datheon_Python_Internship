@@ -1,0 +1,21 @@
+-- The Financial Sample has no budget column, so budget = same period last year
+-- x (1 + growth target). If you have a real budget table, replace [Budget Net Sales].
+
+-- Modeling > New table (a what-if slider for the growth target):
+Growth Target = GENERATESERIES(0, 0.30, 0.01)
+
+-- Measures (in _Measures):
+Growth Target Value = SELECTEDVALUE('Growth Target'[Value], 0.10)
+
+Net Sales PY =
+CALCULATE([Net Sales], SAMEPERIODLASTYEAR('Date'[Date]))
+
+Budget Net Sales = [Net Sales PY] * (1 + [Growth Target Value])
+
+Variance   = [Net Sales] - [Budget Net Sales]
+Variance % = DIVIDE([Variance], [Budget Net Sales])
+
+-- Use in a visual's Conditional formatting > Format style: Field value
+Variance Color = IF([Variance] >= 0, "#2E7D32", "#C62828")
+
+-- Note: the data covers 2013 and 2014 only, so variance shows for 2014.

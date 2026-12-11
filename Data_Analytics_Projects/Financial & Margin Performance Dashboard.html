@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Financial & Margin Performance Dashboard</title>
+<meta name="claude:search" content="Interactive corporate finance dashboard. Filter by year, segment and country to see net sales, gross profit %, COGS ratio and variance against an assumed budget. Includes a waterfall chart of revenue erosion and scenario sliders for volume, discounts, COGS and opex. Similar to a Power BI financial sample report.">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1c2230;--mut:#667085;--bd:#e3e6ec;--ac:#2563eb;--good:#2e7d32;--bad:#c62828;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151c;--card:#1b2029;--tx:#e8ebf1;--mut:#98a2b3;--bd:#2c3340;--ac:#6ea0ff;--good:#66bb6a;--bad:#ef6f6c}}
+:root[data-theme="dark"]{--bg:#12151c;--card:#1b2029;--tx:#e8ebf1;--mut:#98a2b3;--bd:#2c3340;--ac:#6ea0ff;--good:#66bb6a;--bad:#ef6f6c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:14px}
+h1{font-size:20px;margin:0 0 2px}h2{font-size:14px;margin:0 0 8px}
+.sub{color:var(--mut);font-size:12px;margin-bottom:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
+select,input[type=file]{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:6px 8px;font:inherit;max-width:100%}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-bottom:12px}
+.kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;min-width:0}
+.k .l{color:var(--mut);font-size:12px}.k .v{font-size:22px;font-weight:650}.k .d{font-size:12px}
+.ch{position:relative;height:250px}
+.sc{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.sc label{display:block;font-size:12px;color:var(--mut)}.sc b{color:var(--tx)}
+.sc input[type=range]{width:100%}
+.w{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--bd);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:600;font-size:12px}
+.g{color:var(--good)}.r{color:var(--bad)}
+.note{color:var(--mut);font-size:12px;margin-top:6px}
+</style>
+</head>
+<body>
+<h1>Financial &amp; Margin Performance Dashboard</h1>
+<div class="sub" id="src"></div>
+<div class="bar">
+<select id="fy"></select><select id="fs"></select><select id="fc"></select>
+<select id="gb"><option value="Product">By Product</option><option value="Segment">By Segment</option><option value="Country">By Country</option></select>
+<select id="gt"></select>
+<input type="file" id="up" accept=".xlsx,.xls,.csv">
+</div>
+<div class="kpis" id="kpis"></div>
+<div class="grid">
+<div class="card"><h2>Revenue erosion (waterfall)</h2><div class="ch"><canvas id="c1"></canvas></div></div>
+<div class="card"><h2 id="t2">Net sales vs budget</h2><div class="ch"><canvas id="c2"></canvas></div></div>
+</div>
+<div class="grid">
+<div class="card"><h2>Gross profit % by quarter</h2><div class="ch"><canvas id="c3"></canvas></div></div>
+<div class="card"><h2>Margin detail</h2><div class="w"><table id="tb"></table></div></div>
+</div>
+<div class="card"><h2>Scenario forecast</h2>
+<div class="sc">
+<div><label>Volume change <b id="o1"></b></label><input type="range" id="s1" min="-20" max="20" value="0"></div>
+<div><label>Discount change <b id="o2"></b></label><input type="range" id="s2" min="-50" max="50" step="5" value="0"></div>
+<div><label>COGS change <b id="o3"></b></label><input type="range" id="s3" min="-20" max="20" value="0"></div>
+<div><label>Opex (% of net sales) <b id="o4"></b></label><input type="range" id="s4" min="0" max="30" value="15"></div>
+</div>
+<div class="kpis" id="scn" style="margin:12px 0 0"></div>
+</div>
+<div class="note" id="nt"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let D=[],CH={},srcTxt='';
+const SEG=['Government','Midmarket','Channel Partners','Enterprise','Small Business'],CTY=['Canada','France','Germany','Mexico','USA'];
+function demo(){
+  let s=7;const r=()=>(s=(s*1664525+1013904223)%4294967296)/4294967296;
+  const P={Carretera:3,Montana:5,Paseo:10,Velo:120,VTT:250,Amarilla:260},pn=Object.keys(P),out=[];
+  for(const y of [2013,2014])for(let m=1;m<=12;m++)for(const sg of SEG)for(const c of CTY){
+    const p=pn[Math.floor(r()*6)],u=Math.round((300+r()*2200)*(y==2014?1.08:1));
+    const sale=P[p]*(1.6+r()*.8),g=u*sale,d=g*[0,.02,.05,.08][Math.floor(r()*4)];
+    out.push({Segment:sg,Country:c,Product:p,Units:u,Gross:g,Disc:d,COGS:u*P[p],Year:y,Q:'Q'+Math.ceil(m/3)});
+  }return out;
+}
+const num=v=>{const n=Number(String(v).replace(/[$,\s]/g,''));return isNaN(n)?0:n};
+function load(file){
+  const fr=new FileReader();
+  fr.onload=e=>{
+    try{
+      const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:true});
+      const sh=wb.Sheets[wb.SheetNames.find(n=>n.toLowerCase().trim()=='financials')||wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(sh,{defval:''}).map(o=>{const k={};for(const a in o)k[a.trim().toLowerCase()]=o[a];return k});
+      const out=rows.map(k=>{
+        let dt=k['date'],y=num(k['year']),q='Q1';
+        if(dt instanceof Date){y=y||dt.getUTCFullYear();q='Q'+Math.ceil((dt.getUTCMonth()+1)/3)}
+        else if(k['month number'])q='Q'+Math.ceil(num(k['month number'])/3);
+        return{Segment:String(k['segment']||'').trim(),Country:String(k['country']||'').trim(),Product:String(k['product']||'').trim(),
+          Units:num(k['units sold']),Gross:num(k['gross sales']),Disc:num(k['discounts']),COGS:num(k['cogs']),Year:y,Q:q};
+      }).filter(o=>o.Gross>0&&o.Segment);
+      if(!out.length)throw 0;
+      D=out;srcTxt='Loaded '+file.name+' ('+out.length+' rows)';init();
+    }catch(x){alert('Could not read that file. Use the Financial Sample Excel or CSV with columns Segment, Country, Product, Units Sold, Gross Sales, Discounts, COGS, Date, Year.')}
+  };fr.readAsArrayBuffer(file);
+}
+const ag=a=>{const t={g:0,d:0,c:0,u:0};a.forEach(o=>{t.g+=o.Gross;t.d+=o.Disc;t.c+=o.COGS;t.u+=o.Units});t.n=t.g-t.d;t.gp=t.n-t.c;return t};
+const fm=n=>{const a=Math.abs(n),s=n<0?'-':'';return s+'$'+(a>=1e6?(a/1e6).toFixed(2)+'M':a>=1e3?(a/1e3).toFixed(0)+'K':a.toFixed(0))};
+const pc=(n,d=1)=>isFinite(n)?(n*100).toFixed(d)+'%':'n/a';
+const col=n=>n>=0?'g':'r';
+function fill(id,vals,all){$(id).innerHTML=[`<option value="all">${all}</option>`].concat(vals.map(v=>`<option>${v}</option>`)).join('')}
+function init(){
+  const u=a=>[...new Set(a)].filter(Boolean).sort();
+  fill('fy',u(D.map(o=>o.Year)),'All years');fill('fs',u(D.map(o=>o.Segment)),'All segments');fill('fc',u(D.map(o=>o.Country)),'All countries');
+  const ys=u(D.map(o=>o.Year));if(ys.length>1)$('fy').value=ys[ys.length-1];
+  $('gt').innerHTML=[0,5,10,15,20].map(v=>`<option value="${v}"${v==10?' selected':''}>Budget growth ${v}%</option>`).join('');
+  render();
+}
+function sel(y){return D.filter(o=>($('fs').value=='all'||o.Segment==$('fs').value)&&($('fc').value=='all'||o.Country==$('fc').value)&&(y=='all'||o.Year==y))}
+function grp(rows,k){const m={};rows.forEach(o=>(m[o[k]]=m[o[k]]||[]).push(o));return m}
+function mk(id,cfg){if(CH[id])CH[id].destroy();CH[id]=new Chart($(id),cfg)}
+function render(){
+  const cs=getComputedStyle(document.documentElement),tx=cs.getPropertyValue('--tx').trim(),mu=cs.getPropertyValue('--mut').trim(),
+    bd=cs.getPropertyValue('--bd').trim(),ac=cs.getPropertyValue('--ac').trim(),gd=cs.getPropertyValue('--good').trim(),bad=cs.getPropertyValue('--bad').trim();
+  Chart.defaults.color=mu;Chart.defaults.borderColor=bd;
+  const y=$('fy').value,rows=sel(y),py=y=='all'?[]:sel(+y-1),a=ag(rows),gr=1+$('gt').value/100;
+  const bud=py.length?ag(py).n*gr:null,vr=bud?a.n-bud:null,k=$('gb').value;
+  $('src').textContent=srcTxt;
+  $('kpis').innerHTML=[['Net sales',fm(a.n),'Gross '+fm(a.g)],['Gross profit',fm(a.gp),''],['Gross profit %',pc(a.gp/a.n),''],['COGS ratio',pc(a.c/a.n),'Discount '+pc(a.d/a.g)],
+   ['Variance vs budget',bud?pc(vr/bud):'n/a',bud?`<span class="${col(vr)}">${fm(vr)}</span>`:'needs a prior year']]
+   .map(x=>`<div class="card k"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="d">${x[2]}</div></div>`).join('');
+  mk('c1',{type:'bar',data:{labels:['Gross sales','Discounts','COGS','Gross profit'],datasets:[{data:[[0,a.g],[a.n,a.g],[a.gp,a.n],[0,a.gp]],backgroundColor:[ac,bad,bad,gd]}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fm(c.raw[1]-c.raw[0])}}},scales:{y:{ticks:{callback:fm}}}}});
+  const G=grp(rows,k),PG=grp(py,k),names=Object.keys(G).sort();
+  $('t2').textContent='Net sales vs budget by '+k.toLowerCase();
+  mk('c2',{type:'bar',data:{labels:names,datasets:[{label:'Net sales',data:names.map(n=>ag(G[n]).n),backgroundColor:ac},
+    {label:'Budget',data:names.map(n=>PG[n]?ag(PG[n]).n*gr:null),backgroundColor:mu}]},
+    options:{maintainAspectRatio:false,scales:{y:{ticks:{callback:fm}}}}});
+  const QG=grp(sel('all').map(o=>({...o,YQ:o.Year+'-'+o.Q})),'YQ'),ql=Object.keys(QG).sort();
+  mk('c3',{type:'line',data:{labels:ql,datasets:[{label:'Gross profit %',data:ql.map(q=>{const t=ag(QG[q]);return +(t.gp/t.n*100).toFixed(2)}),borderColor:gd,backgroundColor:gd,tension:.25}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{ticks:{callback:v=>v+'%'}}}}});
+  $('tb').innerHTML='<tr><th>'+k+'</th><th>Net sales</th><th>GP %</th><th>COGS ratio</th><th>COGS/unit</th><th>Variance</th></tr>'+names.map(n=>{
+    const t=ag(G[n]),b=PG[n]?ag(PG[n]).n*gr:null,v=b?(t.n-b)/b:null;
+    return `<tr><td>${n}</td><td>${fm(t.n)}</td><td>${pc(t.gp/t.n)}</td><td>${pc(t.c/t.n)}</td><td>${fm(t.c/t.u)}</td><td class="${v==null?'':col(v)}">${v==null?'n/a':pc(v)}</td></tr>`}).join('');
+  const v=+$('s1').value/100,dc=+$('s2').value/100,cc=+$('s3').value/100,ox=+$('s4').value/100;
+  $('o1').textContent=$('s1').value+'%';$('o2').textContent=$('s2').value+'%';$('o3').textContent=$('s3').value+'%';$('o4').textContent=$('s4').value+'%';
+  const sg=a.g*(1+v),sd=a.d*(1+v)*(1+dc),sn=sg-sd,sc=a.c*(1+v)*(1+cc),sp=sn-sc,im=sp-a.gp;
+  $('scn').innerHTML=[['Scenario net sales',fm(sn),''],['Scenario gross profit',fm(sp),`<span class="${col(im)}">${im>=0?'+':''}${fm(im)} vs actual</span>`],
+   ['Scenario GP %',pc(sp/sn),`<span class="${col(sp/sn-a.gp/a.n)}">${((sp/sn-a.gp/a.n)*100).toFixed(1)} pts</span>`],['Scenario operating margin',pc((sp-sn*ox)/sn),'opex assumed']]
+   .map(x=>`<div class="card k"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="d">${x[2]}</div></div>`).join('');
+  $('nt').textContent='Budget is assumed: same period last year plus the growth target. The data has no operating expenses, so operating margin uses the opex slider.';
+}
+['fy','fs','fc','gb','gt','s1','s2','s3','s4'].forEach(i=>$(i).addEventListener('input',render));
+$('up').addEventListener('change',e=>e.target.files[0]&&load(e.target.files[0]));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',render);
+D=demo();srcTxt='Demo data (synthetic). Upload Financial Sample.xlsx to see your own numbers.';init();
+</script>
+</body>
+</html>
